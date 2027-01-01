@@ -2,6 +2,7 @@
 
 import sys
 import os
+import tempfile
 
 from dtl.ast import File, Segment, Time
 from dtl.config import load_config
@@ -48,8 +49,31 @@ def parse_file(file_path: str) -> File:
     return tree
 
 def write_file(file_path: str, tree: File) -> None:
-    with open(absolute_path(file_path), 'w') as file:
-        file.write(tree.format())
+    content = tree.format()
+    target_path = os.path.realpath(absolute_path(file_path))
+    target_dir = os.path.dirname(target_path)
+    tmp_path: str | None = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            dir=target_dir,
+            prefix='.dtl.',
+            suffix='.tmp',
+            delete=False,
+        ) as file:
+            tmp_path = file.name
+            file.write(content)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+        raise
 
 def parse_cmd(file_path: str) -> None:
     print(parse_file(file_path))
